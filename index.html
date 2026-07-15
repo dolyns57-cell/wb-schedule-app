@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Расписание рекламы WB</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #fff);
+    --text: var(--tg-theme-text-color, #222);
+    --hint: var(--tg-theme-hint-color, #888);
+    --on: #2ecc71;
+    --off: #e8e8e8;
+    --off-dark: #3a3a3a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 10px 8px 80px;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  h3 { margin: 0 0 2px; font-size: 16px; text-align: center; }
+  .sub { text-align: center; color: var(--hint); font-size: 12px; margin-bottom: 10px; }
+  table { border-collapse: separate; border-spacing: 3px; margin: 0 auto; }
+  th { font-size: 12px; font-weight: 600; padding: 4px 2px; cursor: pointer; color: var(--text); }
+  th.hour { font-size: 11px; color: var(--hint); padding-right: 6px; text-align: right; min-width: 26px; }
+  td {
+    width: 40px; height: 26px; border-radius: 6px;
+    background: var(--off); cursor: pointer;
+    text-align: center; vertical-align: middle;
+  }
+  @media (prefers-color-scheme: dark) { td { background: var(--off-dark); } }
+  td.on { background: var(--on); }
+  .legend { text-align: center; font-size: 12px; color: var(--hint); margin-top: 10px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; }
+  .quick { display: flex; gap: 6px; justify-content: center; margin: 10px 0 4px; flex-wrap: wrap; }
+  .quick button {
+    border: 1px solid var(--hint); background: transparent; color: var(--text);
+    border-radius: 8px; padding: 6px 10px; font-size: 12px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<h3>Расписание рекламы</h3>
+<div class="sub">Зелёный = реклама работает. Тап по ячейке — переключить.<br>Тап по дню — весь день, по часу — этот час во всех днях.</div>
+<div class="quick">
+  <button id="allon">Всё вкл</button>
+  <button id="alloff">Всё выкл</button>
+  <button id="night">Ночь 0–6 выкл</button>
+</div>
+<table id="grid"></table>
+<div class="legend">
+  <span class="dot" style="background:#2ecc71"></span> включена&nbsp;&nbsp;
+  <span class="dot" style="background:#bbb"></span> выключена
+</div>
+<script>
+const tg = window.Telegram.WebApp;
+tg.ready(); tg.expand();
+
+const DAYS = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
+// grid[day][hour] = 1/0; сериализация: 168 символов, день за днём
+let grid = DAYS.map(() => Array(24).fill(1));
+
+function parseHash() {
+  const m = location.hash.match(/s=([01]{168})/);
+  if (!m) return;
+  const s = m[1];
+  for (let d = 0; d < 7; d++)
+    for (let h = 0; h < 24; h++)
+      grid[d][h] = +s[d * 24 + h];
+}
+
+function serialize() {
+  let s = "";
+  for (let d = 0; d < 7; d++) s += grid[d].join("");
+  return s;
+}
+
+const table = document.getElementById("grid");
+function render() {
+  let html = "<tr><th class='hour'></th>";
+  for (let d = 0; d < 7; d++) html += `<th data-day="${d}">${DAYS[d]}</th>`;
+  html += "</tr>";
+  for (let h = 0; h < 24; h++) {
+    html += `<tr><th class="hour" data-hour="${h}">${String(h).padStart(2,"0")}</th>`;
+    for (let d = 0; d < 7; d++)
+      html += `<td data-d="${d}" data-h="${h}" class="${grid[d][h] ? "on" : ""}"></td>`;
+    html += "</tr>";
+  }
+  table.innerHTML = html;
+}
+
+table.addEventListener("click", e => {
+  const t = e.target;
+  if (t.dataset.d !== undefined) {
+    grid[+t.dataset.d][+t.dataset.h] ^= 1;
+  } else if (t.dataset.day !== undefined) {
+    const d = +t.dataset.day;
+    const v = grid[d].every(x => x) ? 0 : 1;
+    grid[d] = Array(24).fill(v);
+  } else if (t.dataset.hour !== undefined) {
+    const h = +t.dataset.hour;
+    const v = grid.every(day => day[h]) ? 0 : 1;
+    for (let d = 0; d < 7; d++) grid[d][h] = v;
+  } else return;
+  render();
+  tg.HapticFeedback && tg.HapticFeedback.selectionChanged();
+});
+
+document.getElementById("allon").onclick = () => { grid = DAYS.map(() => Array(24).fill(1)); render(); };
+document.getElementById("alloff").onclick = () => { grid = DAYS.map(() => Array(24).fill(0)); render(); };
+document.getElementById("night").onclick = () => {
+  grid = DAYS.map(() => Array(24).fill(1).map((_, h) => (h < 6 ? 0 : 1)));
+  render();
+};
+
+tg.MainButton.setText("Сохранить расписание");
+tg.MainButton.show();
+tg.MainButton.onClick(() => {
+  tg.sendData(JSON.stringify({ grid: serialize() }));
+});
+
+parseHash();
+render();
+</script>
+</body>
+</html>
